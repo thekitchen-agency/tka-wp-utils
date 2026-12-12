@@ -47,6 +47,8 @@ class VariousCleaner {
 		if ( ! empty( $this->options['disable_wp_cron'] ) ) {
 			$this->disableWpCron();
 		}
+
+		CoreFeaturesRegistry::hookActive( $this->options );
 	}
 
 	/**

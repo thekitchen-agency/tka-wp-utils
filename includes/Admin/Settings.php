@@ -145,6 +145,7 @@ class Settings
 					'disable_embeds' => 0,
 					'disable_version_strings' => 0,
 					'disable_front_dashicons' => 0,
+					...(\TKA\WPUtils\Features\CoreFeaturesRegistry::getDefaults()),
 					'hide_admin_notices' => 0,
 					'order_enabled' => 0,
 					'order_post_types' => [],
@@ -346,6 +347,7 @@ class Settings
 			'disable_embeds' => 0,
 			'disable_version_strings' => 0,
 			'disable_front_dashicons' => 0,
+			...(\TKA\WPUtils\Features\CoreFeaturesRegistry::getDefaults()),
 			'hide_admin_notices' => 0,
 			'order_enabled' => 0,
 			'order_post_types' => [],
@@ -622,6 +624,16 @@ class Settings
 			$sanitized['disable_embeds'] = isset($input['disable_embeds']) ? 1 : 0;
 			$sanitized['disable_version_strings'] = isset($input['disable_version_strings']) ? 1 : 0;
 			$sanitized['disable_front_dashicons'] = isset($input['disable_front_dashicons']) ? 1 : 0;
+
+			// Sanitize Core Features & Bloat toggles
+			foreach (\TKA\WPUtils\Features\CoreFeaturesRegistry::getDefinitions() as $core_key => $core_def) {
+				$prev_val = !empty($sanitized[$core_key]) ? 1 : 0;
+				$next_val = isset($input[$core_key]) ? 1 : 0;
+				$sanitized[$core_key] = $next_val;
+				if (!empty($core_def['flush_rewrites']) && $prev_val !== $next_val) {
+					set_transient('tka_utils_flush_rewrites', 1, 60);
+				}
+			}
 
 			// Sanitize Content Management toggles
 			$sanitized['order_enabled'] = !empty($input['order_enabled']) ? 1 : 0;
@@ -2006,6 +2018,35 @@ class Settings
 													<textarea name="tka_site_utilities_options[async_styles]" rows="5" class="large-text code" placeholder="google-fonts-icons&#10;some-heavy-css"><?php echo esc_textarea($options['async_styles'] ?? ''); ?></textarea>
 												</div>
 											</div>
+										</div>
+
+										<h3 style="margin-top: 24px; margin-bottom: 6px;"><?php esc_html_e('WordPress Core Defaults & Bloat', 'tka-site-utilities'); ?></h3>
+										<p class="section-desc" style="margin-bottom: 12px;">
+											<?php esc_html_e('Selectively disable built-in WordPress features, head tags, and version-specific additions.', 'tka-site-utilities'); ?>
+										</p>
+										<div class="tka-settings-card">
+											<?php foreach (\TKA\WPUtils\Features\CoreFeaturesRegistry::getDefinitions() as $core_key => $core_def) : ?>
+												<div class="tka-setting-row">
+													<div class="tka-setting-label">
+														<strong>
+															<?php echo esc_html($core_def['label']); ?>
+															<?php if (!empty($core_def['badge'])) : ?>
+																<span class="tka-badge" style="margin-left: 6px; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #f0f6fc; color: #135e96; border: 1px solid #c5d9ed; font-weight: 500;">
+																	<?php echo esc_html($core_def['badge']); ?>
+																</span>
+															<?php endif; ?>
+														</strong>
+														<p><?php echo esc_html($core_def['description']); ?></p>
+													</div>
+													<div class="tka-setting-control">
+														<label class="tka-switch">
+															<input type="checkbox" name="tka_site_utilities_options[<?php echo esc_attr($core_key); ?>]" value="1"
+																<?php checked(1, $options[$core_key] ?? 0); ?>>
+															<span class="tka-slider"></span>
+														</label>
+													</div>
+												</div>
+											<?php endforeach; ?>
 										</div>
 									</section>
 

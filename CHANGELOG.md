@@ -5,6 +5,17 @@ All notable changes to the **TKA Site Utilities** WordPress plugin will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.22.0] - 2026-12-12
+
+### Added
+- **WordPress Core Defaults & Bloat Registry (`includes/Features/CoreFeaturesRegistry.php`, `includes/Features/VariousCleaner.php`, `includes/Admin/Settings.php`)**:
+  - Added a declarative registry of built-in WordPress features and head/header outputs under **Frontend Optimization → WordPress Core Defaults & Bloat**:
+    - **Disable Random Content Redirects (`WP 7.2+`)**: Disables `/random/` rewrite rules and random post redirect queries via `wp_enable_random_content_redirect`, with automatic one-time `flush_rewrite_rules()` on toggle.
+    - **Disable Speculative Loading (`WP 6.8+`)**: Disables core Speculation Rules API prefetch/prerender via `wp_speculation_rules_configuration`.
+    - **Disable Core XML Sitemaps**: Disables `/wp-sitemap.xml` via `wp_sitemaps_enabled`.
+    - **Head & HTTP Header Cleanup**: Individual toggles to remove RSD & WLW Manifest links, Shortlink meta + `Link` HTTP header, REST API discovery links + `Link` HTTP header, and adjacent post `prev`/`next` rel links.
+    - **Behavior & Media Toggles**: Disable Application Passwords (`wp_is_application_passwords_available`), Self-Pingbacks (`pre_ping`), `capital_P_dangit` auto-capitalization, and the 2560px Big Image Size Threshold (`big_image_size_threshold`).
+
 ## [1.21.0] - 2026-11-25
 
 ### Added
