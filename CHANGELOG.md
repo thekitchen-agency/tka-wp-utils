@@ -5,6 +5,13 @@ All notable changes to the **TKA Site Utilities** WordPress plugin will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.23.0] - 2026-12-22
+
+### Added
+- **Disable Auto-Sizes on Lazy Images (`WP 6.7+`)** (`includes/Features/CoreFeaturesRegistry.php`):
+  - Added a toggle under **Frontend Optimization → WordPress Core Defaults & Bloat** (`disable_auto_sizes`) hooking `wp_img_tag_add_auto_sizes` to `__return_false`.
+  - Prevents WordPress 6.7+ from prepending `sizes="auto,"` to lazy-loaded images so explicit responsive `sizes` attributes (such as `object-fit: cover` full-bleed heroes and teasers on mobile) are respected cleanly.
+
 ## [1.22.0] - 2026-12-12
 
 ### Added

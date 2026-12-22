@@ -67,6 +67,11 @@ class CoreFeaturesRegistry {
 				'label'       => __( 'Disable Big Image Threshold (2560px)', 'tka-site-utilities' ),
 				'description' => __( 'Prevents WordPress from automatically downscaling uploaded images larger than 2560px.', 'tka-site-utilities' ),
 			],
+			'disable_auto_sizes' => [
+				'label'       => __( 'Disable Auto-Sizes on Lazy Images', 'tka-site-utilities' ),
+				'description' => __( 'Stops WordPress 6.7+ from prepending sizes="auto," to lazy-loaded images so custom responsive sizes attributes are respected (prevents blurry object-fit: cover images on mobile).', 'tka-site-utilities' ),
+				'badge'       => 'WP 6.7+',
+			],
 		];
 	}
 
@@ -124,6 +129,9 @@ class CoreFeaturesRegistry {
 		}
 		if ( ! empty( $options['disable_big_image_threshold'] ) ) {
 			add_filter( 'big_image_size_threshold', '__return_false' );
+		}
+		if ( ! empty( $options['disable_auto_sizes'] ) ) {
+			add_filter( 'wp_img_tag_add_auto_sizes', '__return_false' );
 		}
 
 		// Flush rewrite rules on init after options update if flagged.
