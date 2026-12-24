@@ -5,6 +5,14 @@ All notable changes to the **TKA Site Utilities** WordPress plugin will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.1] - 2026-12-24
+
+### Performance & Improved
+- **Cached External Page Transitions CSS & JS (`includes/Features/PageTransitions.php`)**:
+  - Generates a minified, content-hashed external stylesheet (`uploads/tka-site-utilities/page-transitions-<hash>.css`) containing `@view-transition { navigation: auto; }` and only active animations/direction `@keyframes` (deduplicating `@property` / `@keyframes`, replacing `wipe` `animation-name` in place instead of overriding, and fixing shorthand alias scoping for `slide`/`swipe`/`wipe`).
+  - Automatically cleans up stale hash files on options save and gracefully falls back to inline `<style>` only if the uploads directory is not writable.
+  - Enqueues `admin/js/page-transitions.js` as a cacheable external script with only the tiny `tkaInitPageTransitions({...})` JSON config inline.
+
 ## [1.24.0] - 2026-12-24
 
 ### Added

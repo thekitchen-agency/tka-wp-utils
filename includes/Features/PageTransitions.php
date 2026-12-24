@@ -28,7 +28,7 @@ class PageTransitions {
 		add_action( 'init', [ $this, 'sanitizeViewTransitionsThemeSupport' ], 1 );
 		add_action( 'wp_enqueue_scripts', [ $this, 'loadViewTransitions' ] );
 		add_action( 'admin_head', [ $this, 'printViewTransitionsAdminStyle' ] );
-		add_action( 'wp_head', [ $this, 'printTransitionStyles' ] );
+		add_action( 'update_option_tka_site_utilities_options', [ $this, 'clearCachedStylesheet' ], 10, 0 );
 	}
 
 	/**
@@ -152,11 +152,20 @@ class PageTransitions {
 
 		$theme_support = get_theme_support( 'view-transitions' );
 
-		// Inline style for enabling navigation transitions
-		$stylesheet = '@view-transition { navigation: auto; }';
-		wp_register_style( 'tka-view-transitions', false, [], TKA_SITE_UTILITIES_VERSION );
-		wp_add_inline_style( 'tka-view-transitions', $stylesheet );
-		wp_enqueue_style( 'tka-view-transitions' );
+		// Enqueue generated transition stylesheet (includes @view-transition { navigation: auto; })
+		$css      = $this->buildTransitionStyles( true );
+		$css_file = $this->writeCachedStylesheet( $css );
+		if ( null !== $css_file ) {
+			wp_enqueue_style( 'tka-page-transitions', $css_file['url'], [], null );
+		} else {
+			add_action(
+				'wp_head',
+				static function () use ( $css ): void {
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					echo '<style id="tka-page-transitions-css">' . $css . '</style>' . "\n";
+				}
+			);
+		}
 
 		$default_animation = $this->options['page_transitions_default_animation'] ?? 'fade';
 
@@ -209,46 +218,36 @@ class PageTransitions {
 			'rules'                 => $client_rules,
 		];
 
-		// Read and output inline page transitions JS file
+		// Enqueue external cached script in <head> so pagereveal can be intercepted without inlining JS every request
 		$js_path = TKA_SITE_UTILITIES_PATH . 'admin/js/page-transitions.js';
-		$src_script = '';
-		if ( file_exists( $js_path ) ) {
-			$src_script = file_get_contents( $js_path );
-		}
-		if ( empty( $src_script ) ) {
+		if ( ! file_exists( $js_path ) ) {
 			return;
 		}
+		$js_url = TKA_SITE_UTILITIES_URL . 'admin/js/page-transitions.js';
+		$js_ver = (string) filemtime( $js_path );
 
 		$init_script = sprintf(
-			'tkaInitPageTransitions( %s )',
+			'window.tkaInitPageTransitions&&window.tkaInitPageTransitions(%s);',
 			wp_json_encode( $config, JSON_FORCE_OBJECT | JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )
 		);
 
-		// Must load in the head (before initial rendering) so pagereveal can be intercepted
-		wp_register_script( 'tka-view-transitions', false, [], TKA_SITE_UTILITIES_VERSION, false );
-		wp_add_inline_script( 'tka-view-transitions', $src_script );
-		wp_add_inline_script( 'tka-view-transitions', $init_script );
-		wp_enqueue_script( 'tka-view-transitions' );
+		wp_enqueue_script( 'tka-view-transitions', $js_url, [], $js_ver, false );
+		wp_add_inline_script( 'tka-view-transitions', $init_script, 'after' );
 	}
 
 	/**
-	 * Print page transitions styles scoped to transition classes and custom CSS.
+	 * Build minified CSS containing only active transition animations and keyframes.
 	 */
-	public function printTransitionStyles(): void {
-		if ( ! is_admin() && ! current_theme_supports( 'view-transitions' ) ) {
-			return;
-		}
-
+	private function buildTransitionStyles( bool $include_navigation_rule = true ): string {
 		$registry = new PageTransitionAnimationRegistry();
 		$this->registerViewTransitionAnimations( $registry );
 
 		$supported_animations = [
-			'slide-from-right', 'slide-from-left', 'slide-from-bottom', 'slide-from-top',
-			'swipe-from-right', 'swipe-from-left', 'swipe-from-bottom', 'swipe-from-top',
-			'wipe-from-right', 'wipe-from-left', 'wipe-from-bottom', 'wipe-from-top',
+			'slide', 'slide-from-right', 'slide-from-left', 'slide-from-bottom', 'slide-from-top',
+			'swipe', 'swipe-from-right', 'swipe-from-left', 'swipe-from-bottom', 'swipe-from-top',
+			'wipe', 'wipe-from-right', 'wipe-from-bottom', 'wipe-from-left', 'wipe-from-top',
 		];
 
-		// Only emit keyframes for animations actually configured via default or rules (saves ~18 KB inline CSS).
 		$active_animations = [];
 		$default_animation = sanitize_key( (string) ( $this->options['page_transitions_default_animation'] ?? 'fade' ) );
 		if ( $default_animation !== '' ) {
@@ -263,37 +262,82 @@ class PageTransitions {
 			}
 		}
 
-		// Expand shorthand aliases if configured (e.g. 'slide' -> 'slide-from-right').
-		$shorthand_map = [
-			'slide' => 'slide-from-right',
-			'swipe' => 'swipe-from-right',
-			'wipe'  => 'wipe-from-right',
-		];
-		foreach ( $shorthand_map as $alias => $target ) {
-			if ( isset( $active_animations[ $alias ] ) ) {
-				$active_animations[ $target ] = true;
-			}
-		}
-
 		$animations = array_values( array_filter(
 			$supported_animations,
 			static fn( string $anim ): bool => isset( $active_animations[ $anim ] )
 		) );
 
 		$duration = absint( $this->options['page_transitions_default_animation_duration'] ?? 400 );
+		$css      = $include_navigation_rule ? '@view-transition{navigation:auto}' : '';
 
-		$css = "\n/* TKA Site Utilities Page Transitions Keyframes */\n";
+		// Collect active wipe keyframe names so unused directional @keyframes can be stripped
+		$active_wipe_keyframes = [];
+		foreach ( $animations as $anim ) {
+			if ( 'wipe' === $anim ) {
+				$active_wipe_keyframes['tka-view-transition-wipe-from-top'] = true;
+			} elseif ( str_starts_with( $anim, 'wipe-from-' ) ) {
+				$active_wipe_keyframes[ 'tka-view-transition-' . $anim ] = true;
+			}
+		}
+
+		$seen_properties = [];
+		$seen_keyframes  = [];
+
 		foreach ( $animations as $anim ) {
 			$anim_css = $registry->getAnimationStylesheet( $anim );
-			if ( ! empty( $anim_css ) ) {
-				$anim_css = $this->injectAnimationDuration( $anim_css, $duration );
-				$css .= $this->scopeStylesheet( $anim_css, 'tka-transition-' . $anim ) . "\n";
+			if ( empty( $anim_css ) ) {
+				continue;
 			}
+
+			// Strip unused wipe directional @keyframes using proper brace-depth parsing
+			if ( str_starts_with( $anim, 'wipe' ) ) {
+				$anim_css = $this->filterAtRuleBlocks(
+					$anim_css,
+					'@keyframes',
+					static function ( string $header ) use ( $active_wipe_keyframes ): bool {
+						if ( preg_match( '/@keyframes\s+(tka-view-transition-wipe-from-[a-z]+)/', $header, $m ) ) {
+							return isset( $active_wipe_keyframes[ $m[1] ] );
+						}
+						return true;
+					}
+				);
+			}
+
+			// Deduplicate @property and @keyframes across multiple configured animations
+			$anim_css = $this->filterAtRuleBlocks(
+				$anim_css,
+				'@property',
+				static function ( string $header ) use ( &$seen_properties ): bool {
+					if ( preg_match( '/@property\s+(--[a-zA-Z0-9_-]+)/', $header, $m ) ) {
+						if ( isset( $seen_properties[ $m[1] ] ) ) {
+							return false;
+						}
+						$seen_properties[ $m[1] ] = true;
+					}
+					return true;
+				}
+			);
+			$anim_css = $this->filterAtRuleBlocks(
+				$anim_css,
+				'@keyframes',
+				static function ( string $header ) use ( &$seen_keyframes ): bool {
+					if ( preg_match( '/@keyframes\s+([a-zA-Z0-9_-]+)/', $header, $m ) ) {
+						if ( isset( $seen_keyframes[ $m[1] ] ) ) {
+							return false;
+						}
+						$seen_keyframes[ $m[1] ] = true;
+					}
+					return true;
+				}
+			);
+
+			$anim_css = $this->injectAnimationDuration( $anim_css, $duration );
+			$css     .= $this->scopeStylesheet( $anim_css, 'tka-transition-' . $anim );
 		}
 
 		if ( isset( $active_animations['fade'] ) ) {
 			$fade_seconds = $duration / 1000;
-			$css .= "html.tka-transition-fade::view-transition-group(*) { animation-duration: {$fade_seconds}s; }\n";
+			$css         .= "html.tka-transition-fade::view-transition-group(*){animation-duration:{$fade_seconds}s}";
 		}
 
 		// Keep header persistent and static across all page loads
@@ -301,18 +345,152 @@ class PageTransitions {
 		if ( 'header' === trim( $header_selector ) ) {
 			$header_selector = 'body > header, #app > header, header.banner, header.site-header, #masthead';
 		}
-		$css .= "{$header_selector} { view-transition-name: header; }\n";
-		$css .= "main header, section header, article header, [class*=\"block-\"] header, header header { view-transition-name: none !important; }\n";
-		$css .= "::view-transition-old(header), ::view-transition-new(header) { animation: none; mix-blend-mode: normal; }\n";
+		$css .= "{$header_selector}{view-transition-name:header}";
+		$css .= 'main header,section header,article header,[class*="block-"] header,header header{view-transition-name:none !important}';
+		$css .= '::view-transition-old(header),::view-transition-new(header){animation:none;mix-blend-mode:normal}';
 
-		// Output custom CSS
 		if ( ! empty( $this->options['page_transitions_custom_css'] ) ) {
-			$css .= "\n/* Custom User Page Transitions CSS */\n";
-			$css .= $this->options['page_transitions_custom_css'] . "\n";
+			$css .= "\n" . $this->options['page_transitions_custom_css'];
+		}
+
+		return $this->minifyCss( $css );
+	}
+
+	/**
+	 * Safely filter top-level CSS at-rule blocks (e.g. @keyframes, @property) using brace depth.
+	 *
+	 * @param callable(string):bool $keep Callback receiving the at-rule header before '{'.
+	 */
+	private function filterAtRuleBlocks( string $css, string $at_rule, callable $keep ): string {
+		$len    = strlen( $css );
+		$out    = '';
+		$offset = 0;
+
+		while ( $offset < $len ) {
+			$pos = strpos( $css, $at_rule, $offset );
+			if ( false === $pos ) {
+				$out .= substr( $css, $offset );
+				break;
+			}
+
+			$brace = strpos( $css, '{', $pos );
+			if ( false === $brace ) {
+				$out .= substr( $css, $offset );
+				break;
+			}
+
+			$out   .= substr( $css, $offset, $pos - $offset );
+			$header = trim( substr( $css, $pos, $brace - $pos ) );
+
+			$depth = 0;
+			$end   = $brace;
+			for ( $i = $brace; $i < $len; $i++ ) {
+				if ( '{' === $css[ $i ] ) {
+					$depth++;
+				} elseif ( '}' === $css[ $i ] ) {
+					$depth--;
+					if ( 0 === $depth ) {
+						$end = $i;
+						break;
+					}
+				}
+			}
+
+			$block = substr( $css, $pos, ( $end - $pos ) + 1 );
+			if ( $keep( $header ) ) {
+				$out .= $block;
+			}
+
+			$offset = $end + 1;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Minify CSS safely without touching string contents.
+	 */
+	private function minifyCss( string $css ): string {
+		$css = (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+		$css = (string) preg_replace( '/\s+/', ' ', $css );
+		$css = (string) preg_replace( '/\s*([{}:;,>+~])\s*/', '$1', $css );
+		$css = str_replace( ';}', '}', $css );
+		return trim( $css );
+	}
+
+	/**
+	 * Write generated transition CSS to a content-hashed file in uploads for immutable caching.
+	 *
+	 * @return array{path:string,url:string}|null
+	 */
+	private function writeCachedStylesheet( string $css ): ?array {
+		$upload_dir = wp_upload_dir();
+		if ( ! empty( $upload_dir['error'] ) || empty( $upload_dir['basedir'] ) || empty( $upload_dir['baseurl'] ) ) {
+			return null;
+		}
+
+		$cache_dir = trailingslashit( $upload_dir['basedir'] ) . 'tka-site-utilities';
+		$cache_url = trailingslashit( $upload_dir['baseurl'] ) . 'tka-site-utilities';
+
+		if ( ! is_dir( $cache_dir ) && ! wp_mkdir_p( $cache_dir ) ) {
+			return null;
+		}
+		if ( ! wp_is_writable( $cache_dir ) ) {
+			return null;
+		}
+
+		$hash     = substr( md5( $css ), 0, 12 );
+		$filename = "page-transitions-{$hash}.css";
+		$path     = trailingslashit( $cache_dir ) . $filename;
+		$url      = trailingslashit( $cache_url ) . $filename;
+
+		if ( ! file_exists( $path ) ) {
+			// Remove stale hash files so only the active stylesheet remains on disk
+			$old_files = glob( trailingslashit( $cache_dir ) . 'page-transitions-*.css' );
+			if ( is_array( $old_files ) ) {
+				foreach ( $old_files as $old_file ) {
+					@unlink( $old_file );
+				}
+			}
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			if ( false === @file_put_contents( $path, $css ) ) {
+				return null;
+			}
+		}
+
+		return [
+			'path' => $path,
+			'url'  => $url,
+		];
+	}
+
+	/**
+	 * Remove cached transition stylesheets whenever plugin options are updated.
+	 */
+	public function clearCachedStylesheet(): void {
+		$upload_dir = wp_upload_dir();
+		if ( empty( $upload_dir['basedir'] ) ) {
+			return;
+		}
+		$cache_dir = trailingslashit( $upload_dir['basedir'] ) . 'tka-site-utilities';
+		$old_files = glob( trailingslashit( $cache_dir ) . 'page-transitions-*.css' );
+		if ( is_array( $old_files ) ) {
+			foreach ( $old_files as $old_file ) {
+				@unlink( $old_file );
+			}
+		}
+	}
+
+	/**
+	 * Print page transitions styles inline (kept for backwards compatibility / admin).
+	 */
+	public function printTransitionStyles(): void {
+		if ( ! is_admin() && ! current_theme_supports( 'view-transitions' ) ) {
+			return;
 		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		echo '<style id="tka-page-transitions-css">' . $css . '</style>' . "\n";
+		echo '<style id="tka-page-transitions-css">' . $this->buildTransitionStyles( false ) . '</style>' . "\n";
 	}
 
 	/**
@@ -454,11 +632,12 @@ class PageTransitions {
 				'use_global_transition_names' => false,
 				'use_post_transition_names'   => true,
 				'get_stylesheet_callback'     => static function ( string $css, string $alias, array $args ) {
-					$keyframe_name = ! empty( $alias ) ? 'tka-view-transition-' . $alias : 'tka-view-transition-wipe-from-top';
-					$css .= sprintf(
-						'::view-transition-new(root) { animation-name: %s; }',
-						$keyframe_name
-					);
+					$keyframe_name = ( ! empty( $alias ) && 'wipe' !== $alias ) ? 'tka-view-transition-' . $alias : 'tka-view-transition-wipe-from-top';
+					if ( str_contains( $css, 'animation-name: tka-view-transition-wipe-from-top;' ) ) {
+						$css = str_replace( 'animation-name: tka-view-transition-wipe-from-top;', "animation-name: {$keyframe_name};", $css );
+					} else {
+						$css .= sprintf( '::view-transition-new(root) { animation-name: %s; }', $keyframe_name );
+					}
 
 					return $css;
 				},

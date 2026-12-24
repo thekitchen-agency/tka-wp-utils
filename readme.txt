@@ -3,7 +3,7 @@ Contributors: thekitchen-agency
 Tags: classic editor, svg upload, admin columns, hardening, image optimization
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.24.0
+Stable tag: 1.24.1
 Requires PHP: 8.3
 License: MIT
 License URI: https://opensource.org/licenses/MIT
@@ -59,6 +59,10 @@ Our plugin uses a database-first approach: it converts physical files to WebP an
 Since images are permanently converted to WebP in the database, deactivating the plugin leaves WebP files active in your media library. If you want to keep original JPEGs/PNGs for safe backup, make sure the "Keep Original Images" setting is toggled on before running bulk optimization.
 
 == Changelog ==
+
+= 1.24.1 =
+*   Performance: `PageTransitions` now serves minified, active-direction-only CSS (including `@view-transition`) from a content-hashed external file in `uploads/tka-site-utilities/` (with automatic cleanup on save and inline fallback if unwritable), and enqueues `page-transitions.js` externally with only the JSON config inline.
+*   Fix: Eliminated redundant `wipe` `animation-name` override, unused direction `@keyframes`, duplicate `@property` rules, and shorthand alias (`slide`/`swipe`/`wipe`) selector mismatch.
 
 = 1.24.0 =
 *   Feature: Added per-rule HTTP status code selector (`301`, `302`, `307`, `308`, default `301`) to the URL Redirects manager and `RedirectManager`.
