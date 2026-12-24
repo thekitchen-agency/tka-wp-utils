@@ -3,10 +3,17 @@
 namespace TKA\WPUtils\Features;
 
 /**
- * Handles fast 301 URL redirects at the parse request level.
+ * Handles fast URL redirects (301/302/307/308) at the parse request level.
  */
 class RedirectManager
 {
+	/**
+	 * Allowed HTTP redirect status codes.
+	 *
+	 * @var int[]
+	 */
+	public const ALLOWED_STATUS_CODES = [301, 302, 307, 308];
+
 	/**
 	 * Register hooks.
 	 */
@@ -14,6 +21,15 @@ class RedirectManager
 	{
 		// Hook very early, before queries and template loading
 		add_action('parse_request', [$this, 'processRedirects'], 1);
+	}
+
+	/**
+	 * Normalize a rule's HTTP redirect status code, defaulting to 301.
+	 */
+	private function resolveStatusCode(array $rule): int
+	{
+		$code = isset($rule['status_code']) ? (int) $rule['status_code'] : 301;
+		return in_array($code, self::ALLOWED_STATUS_CODES, true) ? $code : 301;
 	}
 
 	/**
@@ -47,6 +63,7 @@ class RedirectManager
 
 			$old_url = trim($rule['old_url']);
 			$new_url = trim($rule['new_url']);
+			$status_code = $this->resolveStatusCode($rule);
 
 			// Strip domain from old_url if accidentally provided
 			if (str_starts_with($old_url, 'http')) {
@@ -71,7 +88,7 @@ class RedirectManager
 					}
 
 					// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
-					wp_redirect($destination, 301);
+					wp_redirect($destination, $status_code);
 					exit;
 				}
 			} else {
@@ -79,7 +96,7 @@ class RedirectManager
 				$normalized_old = untrailingslashit($old_url);
 				if ($normalized_request === $normalized_old) {
 					// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
-					wp_redirect($new_url, 301);
+					wp_redirect($new_url, $status_code);
 					exit;
 				}
 			}

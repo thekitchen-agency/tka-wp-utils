@@ -5,6 +5,23 @@ All notable changes to the **TKA Site Utilities** WordPress plugin will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.0] - 2026-12-24
+
+### Added
+- **Redirect HTTP Status Codes (`includes/Features/RedirectManager.php`, `includes/Admin/Settings.php`)**:
+  - Added per-rule HTTP status code support (`301`, `302`, `307`, `308`, defaulting to `301` for full backwards compatibility) in the URL Redirects manager and request handler.
+
+### Performance & Fixed
+- **Active-Only Page Transitions CSS (`includes/Features/PageTransitions.php`)**:
+  - Emits inline `@keyframes` and scoped rules only for animations actively configured via `page_transitions_default_animation` and `page_transitions_rules` (plus `fade` only when used), cutting inline `<style id="tka-page-transitions-css">` from ~20 KB to ~1 KB on typical sites.
+- **WebP Responsive `srcset` Guard (`includes/Features/ImageOptimizer.php`)**:
+  - Added `wp_calculate_image_srcset_meta` guard so attachments whose `_wp_attached_file` was converted to `.webp` while `_wp_attachment_metadata` still references `.jpg`/`.png` continue to output valid responsive WebP `srcset` candidates.
+
+## [1.23.1] - 2026-12-23
+
+### Changed
+- Added `composer.json` for TKA Satis Composer registry distribution.
+
 ## [1.23.0] - 2026-12-22
 
 ### Added

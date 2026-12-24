@@ -242,11 +242,43 @@ class PageTransitions {
 		$registry = new PageTransitionAnimationRegistry();
 		$this->registerViewTransitionAnimations( $registry );
 
-		$animations = [
+		$supported_animations = [
 			'slide-from-right', 'slide-from-left', 'slide-from-bottom', 'slide-from-top',
 			'swipe-from-right', 'swipe-from-left', 'swipe-from-bottom', 'swipe-from-top',
-			'wipe-from-right', 'wipe-from-left', 'wipe-from-bottom', 'wipe-from-top'
+			'wipe-from-right', 'wipe-from-left', 'wipe-from-bottom', 'wipe-from-top',
 		];
+
+		// Only emit keyframes for animations actually configured via default or rules (saves ~18 KB inline CSS).
+		$active_animations = [];
+		$default_animation = sanitize_key( (string) ( $this->options['page_transitions_default_animation'] ?? 'fade' ) );
+		if ( $default_animation !== '' ) {
+			$active_animations[ $default_animation ] = true;
+		}
+		$rules = $this->options['page_transitions_rules'] ?? [];
+		if ( is_array( $rules ) ) {
+			foreach ( $rules as $rule ) {
+				if ( ! empty( $rule['animation'] ) ) {
+					$active_animations[ sanitize_key( (string) $rule['animation'] ) ] = true;
+				}
+			}
+		}
+
+		// Expand shorthand aliases if configured (e.g. 'slide' -> 'slide-from-right').
+		$shorthand_map = [
+			'slide' => 'slide-from-right',
+			'swipe' => 'swipe-from-right',
+			'wipe'  => 'wipe-from-right',
+		];
+		foreach ( $shorthand_map as $alias => $target ) {
+			if ( isset( $active_animations[ $alias ] ) ) {
+				$active_animations[ $target ] = true;
+			}
+		}
+
+		$animations = array_values( array_filter(
+			$supported_animations,
+			static fn( string $anim ): bool => isset( $active_animations[ $anim ] )
+		) );
 
 		$duration = absint( $this->options['page_transitions_default_animation_duration'] ?? 400 );
 
@@ -259,8 +291,10 @@ class PageTransitions {
 			}
 		}
 
-		$fade_seconds = $duration / 1000;
-		$css .= "html.tka-transition-fade::view-transition-group(*) { animation-duration: {$fade_seconds}s; }\n";
+		if ( isset( $active_animations['fade'] ) ) {
+			$fade_seconds = $duration / 1000;
+			$css .= "html.tka-transition-fade::view-transition-group(*) { animation-duration: {$fade_seconds}s; }\n";
+		}
 
 		// Keep header persistent and static across all page loads
 		$header_selector = ! empty( $this->options['page_transitions_header_selector'] ) ? $this->options['page_transitions_header_selector'] : 'header';

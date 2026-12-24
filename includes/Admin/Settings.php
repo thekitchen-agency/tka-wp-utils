@@ -4836,14 +4836,20 @@ class Settings
 	public function sanitizeRedirects($input): array
 	{
 		$sanitized = [];
+		$allowed_codes = [301, 302, 307, 308];
 		if (is_array($input)) {
 			foreach ($input as $redirect) {
 				if (empty($redirect['old_url']) || empty($redirect['new_url'])) {
 					continue;
 				}
+				$status_code = isset($redirect['status_code']) ? (int) $redirect['status_code'] : 301;
+				if (!in_array($status_code, $allowed_codes, true)) {
+					$status_code = 301;
+				}
 				$sanitized[] = [
-					'old_url' => sanitize_text_field(wp_unslash($redirect['old_url'])),
-					'new_url' => esc_url_raw(wp_unslash($redirect['new_url'])),
+					'old_url'     => sanitize_text_field(wp_unslash($redirect['old_url'])),
+					'new_url'     => esc_url_raw(wp_unslash($redirect['new_url'])),
+					'status_code' => $status_code,
 				];
 			}
 		}
@@ -4872,7 +4878,7 @@ class Settings
 						<span class="tka-version-badge"><?php esc_html_e('URL Redirects', 'tka-site-utilities'); ?></span>
 					</div>
 					<p class="tka-tagline">
-						<?php esc_html_e('Ultra-fast 301 redirects routed natively at the parse request level.', 'tka-site-utilities'); ?>
+						<?php esc_html_e('Ultra-fast 301, 302, 307, and 308 redirects routed natively at the parse request level.', 'tka-site-utilities'); ?>
 					</p>
 				</header>
 
@@ -4894,8 +4900,9 @@ class Settings
 								<table class="tka-table" style="width: 100%;">
 									<thead>
 										<tr>
-											<th style="width: 45%;"><?php esc_html_e('Old URL', 'tka-site-utilities'); ?></th>
-											<th style="width: 45%;"><?php esc_html_e('New URL', 'tka-site-utilities'); ?></th>
+											<th style="width: 39%;"><?php esc_html_e('Old URL', 'tka-site-utilities'); ?></th>
+											<th style="width: 39%;"><?php esc_html_e('New URL', 'tka-site-utilities'); ?></th>
+											<th style="width: 12%;"><?php esc_html_e('Status', 'tka-site-utilities'); ?></th>
 											<th style="width: 10%; text-align: right;"></th>
 										</tr>
 									</thead>
@@ -4904,6 +4911,10 @@ class Settings
 										$index = 0;
 										if (!empty($redirects) && is_array($redirects)) {
 											foreach ($redirects as $redirect) {
+												$status_code = isset($redirect['status_code']) ? (int) $redirect['status_code'] : 301;
+												if (!in_array($status_code, [301, 302, 307, 308], true)) {
+													$status_code = 301;
+												}
 												?>
 												<tr class="tka-redirect-row">
 													<td>
@@ -4911,6 +4922,14 @@ class Settings
 													</td>
 													<td>
 														<input type="text" name="tka_site_utilities_redirects[<?php echo esc_attr($index); ?>][new_url]" value="<?php echo esc_attr($redirect['new_url']); ?>" placeholder="/new-page/" style="width: 100%;">
+													</td>
+													<td>
+														<select name="tka_site_utilities_redirects[<?php echo esc_attr($index); ?>][status_code]" style="width: 100%;">
+															<option value="301" <?php selected($status_code, 301); ?>>301</option>
+															<option value="302" <?php selected($status_code, 302); ?>>302</option>
+															<option value="307" <?php selected($status_code, 307); ?>>307</option>
+															<option value="308" <?php selected($status_code, 308); ?>>308</option>
+														</select>
 													</td>
 													<td style="text-align: right;">
 														<button type="button" class="button tka-remove-redirect-btn" style="color: #ef4444; border-color: #ef4444;" title="<?php esc_attr_e('Remove', 'tka-site-utilities'); ?>">
@@ -4960,6 +4979,14 @@ class Settings
 						</td>
 						<td>
 							<input type="text" name="tka_site_utilities_redirects[${index}][new_url]" value="" placeholder="/new-page/" style="width: 100%;">
+						</td>
+						<td>
+							<select name="tka_site_utilities_redirects[${index}][status_code]" style="width: 100%;">
+								<option value="301" selected>301</option>
+								<option value="302">302</option>
+								<option value="307">307</option>
+								<option value="308">308</option>
+							</select>
 						</td>
 						<td style="text-align: right;">
 							<button type="button" class="button tka-remove-redirect-btn" style="color: #ef4444; border-color: #ef4444;" title="Remove">

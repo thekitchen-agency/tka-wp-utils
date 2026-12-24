@@ -66,6 +66,50 @@ class ImageOptimizer
 		// Media Library row actions & attachment edit fields for UI regeneration
 		add_filter('media_row_actions', [$this, 'addMediaRowActions'], 10, 2);
 		add_filter('attachment_fields_to_edit', [$this, 'addAttachmentRegenerateField'], 10, 2);
+
+		// Keep responsive srcset working when _wp_attached_file is .webp but metadata still lists .jpg/.png
+		add_filter('wp_calculate_image_srcset_meta', [$this, 'guardWebpSrcsetMeta'], 10, 4);
+	}
+
+	/**
+	 * Ensure wp_calculate_image_srcset() returns valid WebP candidates when an attachment's
+	 * _wp_attached_file was converted to .webp while _wp_attachment_metadata still references .jpg/.png.
+	 *
+	 * @param array  $image_meta    Attachment metadata.
+	 * @param array  $size_array    Requested image dimensions.
+	 * @param string $image_src     Image URL being rendered.
+	 * @param int    $attachment_id Attachment post ID.
+	 * @return array Adjusted metadata.
+	 */
+	public function guardWebpSrcsetMeta(array $image_meta, array $size_array, string $image_src, int $attachment_id): array
+	{
+		if (empty($image_meta['file']) || !str_ends_with(strtolower($image_src), '.webp')) {
+			return $image_meta;
+		}
+		if (str_ends_with(strtolower($image_meta['file']), '.webp')) {
+			return $image_meta;
+		}
+
+		$uploads_dir = wp_upload_dir()['basedir'];
+		$webp_file = preg_replace('/\.(jpe?g|png)$/i', '.webp', $image_meta['file']);
+		if ($webp_file && file_exists($uploads_dir . '/' . $webp_file)) {
+			$dir = dirname($webp_file);
+			$image_meta['file'] = $webp_file;
+			if (!empty($image_meta['sizes']) && is_array($image_meta['sizes'])) {
+				foreach ($image_meta['sizes'] as $size_key => $size_data) {
+					$old = $size_data['file'] ?? '';
+					$new = preg_replace('/\.(jpe?g|png)$/i', '.webp', $old);
+					if ($new && file_exists($uploads_dir . '/' . $dir . '/' . $new)) {
+						$image_meta['sizes'][$size_key]['file'] = $new;
+						$image_meta['sizes'][$size_key]['mime-type'] = 'image/webp';
+					} else {
+						unset($image_meta['sizes'][$size_key]);
+					}
+				}
+			}
+		}
+
+		return $image_meta;
 	}
 
 	/**

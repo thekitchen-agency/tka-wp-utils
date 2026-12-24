@@ -3,7 +3,7 @@ Contributors: thekitchen-agency
 Tags: classic editor, svg upload, admin columns, hardening, image optimization
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.23.0
+Stable tag: 1.24.0
 Requires PHP: 8.3
 License: MIT
 License URI: https://opensource.org/licenses/MIT
@@ -59,6 +59,14 @@ Our plugin uses a database-first approach: it converts physical files to WebP an
 Since images are permanently converted to WebP in the database, deactivating the plugin leaves WebP files active in your media library. If you want to keep original JPEGs/PNGs for safe backup, make sure the "Keep Original Images" setting is toggled on before running bulk optimization.
 
 == Changelog ==
+
+= 1.24.0 =
+*   Feature: Added per-rule HTTP status code selector (`301`, `302`, `307`, `308`, default `301`) to the URL Redirects manager and `RedirectManager`.
+*   Performance: `PageTransitions` now outputs inline CSS only for animations actively configured via the default animation or rules (~20 KB → ~1 KB inline CSS).
+*   Fix: Added `wp_calculate_image_srcset_meta` guard in `ImageOptimizer` to preserve responsive WebP `srcset` when `_wp_attached_file` is `.webp` while metadata still references `.jpg`/`.png`.
+
+= 1.23.1 =
+*   Added `composer.json` for TKA Satis Composer registry distribution.
 
 = 1.23.0 =
 *   Feature: Added **Disable Auto-Sizes on Lazy Images (WP 6.7+)** toggle to the WordPress Core Defaults & Bloat registry (`wp_img_tag_add_auto_sizes`) so custom responsive `sizes` attributes on lazy-loaded images (especially full-bleed `object-fit: cover` blocks on mobile) are preserved.
